@@ -11,6 +11,7 @@ use EugeneErg\IcuI18nTranslator\FileLanguages;
 use EugeneErg\IcuI18nTranslator\ImportMode;
 use EugeneErg\IcuI18nTranslator\Testing\InMemoryTranslator;
 use EugeneErg\ICUMessageFormatParser\Parser;
+use EugeneErg\MarkdownFormatterIcuI18nTranslator\Document\Markup;
 use EugeneErg\MarkdownFormatterIcuI18nTranslator\MarkdownFormatter;
 use EugeneErg\PoFormatterIcuI18nTranslator\PoFormatter;
 use PHPUnit\Framework\Attributes\Test;
@@ -78,8 +79,9 @@ final class MarkdownFormatterTest extends TestCase
         $parser = new Parser();
         $messages = [];
 
+        // keys and translations as Markdown, kept as the markup of a message
         foreach ($texts as $key => $text) {
-            $messages[$key] = new Message($parser->parse($parser->quote($text)), machine: in_array($key, $machine, true));
+            $messages[Markup::fromMarkdown($key)] = new Message($parser->parse($parser->quote(Markup::fromMarkdown($text))), machine: in_array($key, $machine, true));
         }
 
         return TranslationFile::single('ru', new FilePathContainer($messages));
@@ -97,7 +99,7 @@ final class MarkdownFormatterTest extends TestCase
             array_map(static fn (FilePathContainer|Message $message): string|null => $message instanceof Message ? $message->note : null, array_values($file->first()->children)),
             'code, HTML, the alert, the rule, a link definition and a cell of code only are not texts; "Setup" twice is one',
         );
-        $this->assertSame(array_keys(self::RUSSIAN), array_map('strval', array_keys($file->first()->children)));
+        $this->assertSame(array_map(Markup::fromMarkdown(...), array_keys(self::RUSSIAN)), array_map('strval', array_keys($file->first()->children)), 'inline Markdown as markup');
         $tagline = $file->first()->children["Sell what you make: it's easy"] ?? null;
         $this->assertInstanceOf(Message::class, $tagline);
         $this->assertSame("Sell what you make: it's easy", (string) $tagline->types, 'an apostrophe is a letter, not ICU quoting');
@@ -158,7 +160,7 @@ final class MarkdownFormatterTest extends TestCase
         $memory->translator->addFile('markdown', 'page', $page, 'en');
         $po = $memory->translator->getFile('po', 'page', 'ru');
 
-        $this->assertStringContainsString("#, fuzzy\nmsgid \"Use `{locale}`: it's {domain}-{locale}.po, 50% # off\"\n", $po, 'no php-format: a text has no arguments');
+        $this->assertStringContainsString("#, fuzzy\nmsgid \"Use <code>{locale}</code>: it's {domain}-{locale}.po, 50% # off\"\n", $po, 'no php-format: a text has no arguments');
         $memory->translator->importTranslations('po', 'page', str_replace(['msgstr "Use', 'msgstr "Keep', "#, fuzzy\n"], ['msgstr "Возьмите', 'msgstr "Оставьте', ''], $po), 'ru', mode: ImportMode::Changes);
 
         $this->assertSame(
@@ -182,7 +184,7 @@ final class MarkdownFormatterTest extends TestCase
         $page = $memory->translator->updateFile('markdown', 'page', self::fixture('page.md'), 'ru');
 
         $this->assertStringContainsString("# Как начать {#getting-started}\n", $page, 'what the person wrote');
-        $this->assertStringContainsString("Вторая строка, после переноса.\n", $page, 'a text with a hard break, through PO and back');
+        $this->assertStringContainsString('msgid "Install the package with <code>composer require shop/shop</code> and read the <a href=\\"/guide/setup\\">guide</a> first.<br/>A second line', $po, 'inline Markdown as markup in the catalog');
         $this->assertStringContainsString("machineTranslated: true\n", $page);
     }
 }
