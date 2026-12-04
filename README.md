@@ -47,14 +47,37 @@ catalog shows as `#.` and a language model reads.
 The key of a text is the text itself: a catalog that knows a message by its text, as gettext PO does, gives it back,
 and the same text twice is translated once. Changing a text makes a new one; the old translation is not used for it.
 
+### Inline markup
+
+Inline Markdown is XML markup in a message, which the translator keeps intact (`MarkupFormatterInterface`): a
+provider gets only the words, every tag a placeholder it must give back, so it cannot break code or a link —
+Google Translate, for one, drops backticks.
+
+| Markdown | In the message |
+|---|---|
+| `` `make` `` | `<code>make</code>` — code, not words to translate |
+| `[the log](/log)`, `[the log][log]` | `<a href="/log">the log</a>`, `<a ref="log">the log</a>` |
+| `**strong**`, `*emphasis*`, `~~strike~~` | `<b>…</b>`, `<i>…</i>`, `<s>…</s>` |
+| a hard break | `<br/>` |
+| `\|`, an image, an autolink, an HTML tag | `<m>…</m>` — kept as written |
+
+A PO catalog shows the message so: `Run <code>make</code> and see <a href="/log">the log</a>.`. Only `&`, `<` and `>`
+are escaped in words.
+
+The markup is kept by a translation made through this formatter (`getFile()` or `updateFile()` of `markdown`); one
+made for a catalog's format is not checked by the translator, as that format has no markup. Translate through it
+first — [sync-icu-i18n-translator](https://github.com/EugeneErg/sync-icu-i18n-translator) does for a source in
+another format.
+
 ## Translations
 
 `updateFile()` over the source document — not over a translation — writes the translation, in one language:
 
 - a text with a translation is written on one line in it; one without stays in the source language;
-- a translation must have the code (`` `…` ``), link targets (`](…)`) and HTML tags of its text, all of them and no
-  more; one that lost, changed or added any is not written, and the text stays in the source language — a page
-  with an English paragraph is better than one with broken code or a dead link;
+- a translation must be markup of this formatter and have the code (`` `…` ``), link targets (`](…)`) and HTML tags
+  of its text, all of them and no more; one that lost, changed or added any — a person's edit in a catalog too — is
+  not written, and the text stays in the source language: a page with an English paragraph is better than one with
+  broken code or a dead link;
 - a value of the front matter is written as YAML: plain when it can be, else in double quotes.
 
 A translated document is not read back: its texts are those of the source document, its translations those of the

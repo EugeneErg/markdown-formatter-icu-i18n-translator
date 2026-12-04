@@ -9,12 +9,15 @@ use EugeneErg\IcuI18nTranslator\DataTransferObjects\FilePathContainer;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\Message;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationFile;
 use EugeneErg\IcuI18nTranslator\FileLanguages;
+use EugeneErg\IcuI18nTranslator\Markup\Markup;
+use EugeneErg\IcuI18nTranslator\MarkupFormatterInterface;
 use EugeneErg\IcuI18nTranslator\MergingFormatterInterface;
 use EugeneErg\ICUMessageFormatParser\DataTransferObjects\Pattern;
 use EugeneErg\ICUMessageFormatParser\DataTransferObjects\Text;
 use EugeneErg\ICUMessageFormatParser\DataTransferObjects\Types;
 use EugeneErg\ICUMessageFormatParser\Parser;
 use EugeneErg\MarkdownFormatterIcuI18nTranslator\Document\Inline;
+use EugeneErg\MarkdownFormatterIcuI18nTranslator\Document\Markup as InlineMarkup;
 use EugeneErg\MarkdownFormatterIcuI18nTranslator\Document\Segment;
 use EugeneErg\MarkdownFormatterIcuI18nTranslator\Document\Splitter;
 use EugeneErg\MarkdownFormatterIcuI18nTranslator\Document\Target;
@@ -40,11 +43,13 @@ use const JSON_UNESCAPED_UNICODE;
  * the source document). Code, HTML and the rest of the markup stay as they are.
  *
  * - The key of a text is the text: a catalog that knows a message by its text (gettext PO) gives it back.
+ * - Inline code, links, emphasis and HTML are XML markup in a message (Document\Markup): providers get only the
+ *   words, and code is never theirs to translate.
  * - A translation keeps the code, link targets and tags of its text, or the text stays untranslated: a page
  *   with a text in the source language is better than one with broken code or links.
  * - A translated document is in one language; its texts are read from the source document, not from it.
  */
-final readonly class MarkdownFormatter implements MergingFormatterInterface
+final readonly class MarkdownFormatter implements MarkupFormatterInterface, MergingFormatterInterface
 {
     private Splitter $splitter;
 
@@ -109,6 +114,11 @@ final readonly class MarkdownFormatter implements MergingFormatterInterface
         return FileLanguages::One;
     }
 
+    public function markup(): Markup
+    {
+        return new Markup(InlineMarkup::codes());
+    }
+
     /**
      * The texts of a document, each its own key, with what it is as a note: "heading", "table cell"….
      */
@@ -117,8 +127,10 @@ final readonly class MarkdownFormatter implements MergingFormatterInterface
         $messages = [];
 
         foreach ($this->splitter->split($content) as $part) {
-            if ($part instanceof Segment && !isset($messages[$part->text])) {
-                $messages[$part->text] = new Message($this->parser->parse($this->parser->quote($part->text)), note: $part->kind);
+            $key = $part instanceof Segment ? InlineMarkup::fromMarkdown($part->text) : null;
+
+            if ($part instanceof Segment && $key !== null && !isset($messages[$key])) {
+                $messages[$key] = new Message($this->parser->parse($this->parser->quote($key)), note: $part->kind);
             }
         }
 
@@ -135,7 +147,8 @@ final readonly class MarkdownFormatter implements MergingFormatterInterface
 
         foreach ($file->first()->children as $message) {
             if ($message instanceof Message) {
-                $texts[] = self::plain($message->types) ?? (string) $message->types;
+                $plain = self::plain($message->types);
+                $texts[] = $plain === null ? (string) $message->types : InlineMarkup::toMarkdown($plain) ?? $plain;
             }
         }
 
@@ -167,11 +180,15 @@ final readonly class MarkdownFormatter implements MergingFormatterInterface
                 continue;
             }
 
-            $message = $translations[$part->text] ?? null;
-            $translation = $message instanceof Message ? self::plain($message->types) : null;
+            $key = InlineMarkup::fromMarkdown($part->text);
+            $message = $translations[$key] ?? null;
+            $markup = $message instanceof Message ? self::plain($message->types) : null;
+            $translation = $markup === null ? null : InlineMarkup::toMarkdown($markup);
             $provided = $message instanceof Message && $message->machine === true;
+            // code spans as the markup writes them, to compare with the translation
+            $source = InlineMarkup::toMarkdown($key) ?? $part->text;
 
-            if ($translation !== null && ($translation === $part->text || !Inline::keeps($part->text, $translation))) {
+            if ($translation !== null && ($markup === $key || !Inline::keeps($source, $translation))) {
                 $translation = null;
             }
 
