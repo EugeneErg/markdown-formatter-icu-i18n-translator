@@ -150,6 +150,24 @@ final class MarkdownFormatterTest extends TestCase
     }
 
     #[Test]
+    public function signsOfIcuAreText(): void
+    {
+        // braces, apostrophes, "#" and "%" are words of a document: through PO and back as they are
+        $page = "Use `{locale}`: it's {domain}-{locale}.po, 50% # off\n\nKeep {n, plural, one {#} other {#}} as is.\n";
+        $memory = new InMemoryTranslator(['markdown' => new MarkdownFormatter(), 'po' => new PoFormatter(printf: 'php-format')]);
+        $memory->translator->addFile('markdown', 'page', $page, 'en');
+        $po = $memory->translator->getFile('po', 'page', 'ru');
+
+        $this->assertStringContainsString("#, fuzzy\nmsgid \"Use `{locale}`: it's {domain}-{locale}.po, 50% # off\"\n", $po, 'no php-format: a text has no arguments');
+        $memory->translator->importTranslations('po', 'page', str_replace(['msgstr "Use', 'msgstr "Keep', "#, fuzzy\n"], ['msgstr "Возьмите', 'msgstr "Оставьте', ''], $po), 'ru', mode: ImportMode::Changes);
+
+        $this->assertSame(
+            "Возьмите `{locale}`: it's {domain}-{locale}.po, 50% # off\n\nОставьте {n, plural, one {#} other {#}} as is.\n",
+            $memory->translator->updateFile('markdown', 'page', $page, 'ru'),
+        );
+    }
+
+    #[Test]
     public function aDocumentIsTranslatedThroughAPoCatalog(): void
     {
         $memory = new InMemoryTranslator(['markdown' => self::formatter(), 'po' => new PoFormatter()], self::RUSSIAN);
