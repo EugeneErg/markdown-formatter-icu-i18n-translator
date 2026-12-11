@@ -127,11 +127,12 @@ final readonly class MarkdownFormatter implements MarkupFormatterInterface, Merg
         $messages = [];
 
         foreach ($this->splitter->split($content) as $part) {
-            $key = $part instanceof Segment ? InlineMarkup::fromMarkdown($part->text) : null;
-
-            if ($part instanceof Segment && $key !== null && !isset($messages[$key])) {
-                $messages[$key] = new Message($this->parser->parse($this->parser->quote($key)), note: $part->kind);
+            if (!$part instanceof Segment) {
+                continue;
             }
+
+            $key = InlineMarkup::fromMarkdown($part->text);
+            $messages[$key] ??= new Message($this->parser->parse($this->parser->quote($key)), note: $part->kind);
         }
 
         return TranslationFile::single($locale, new FilePathContainer($messages));

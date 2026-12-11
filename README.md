@@ -112,6 +112,14 @@ composer coverage
 The tests read every kind of block and give the document back byte for byte, translate a page, and take it
 through a PO catalog — a person's correction there reaches the page.
 
+## Supported versions
+
+| Version | Since | Bug fixes | Security fixes |
+|---|---|---|---|
+| 1.x — LTS | 2026-12-04 | until 2.0 | until 2028-12-04 |
+
+What the rows promise, and how to report a vulnerability: the [support policy](https://github.com/EugeneErg/.github/blob/main/SUPPORT.md) and the [security policy](https://github.com/EugeneErg/.github/blob/main/SECURITY.md).
+
 ## License
 
 MIT
